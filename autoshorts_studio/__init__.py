@@ -3,7 +3,9 @@
 from .audio_beats import (
     BeatSegment,
     build_audio_trim_cmd,
+    build_beat_srt,
     compute_beat_segments,
+    format_srt_timestamp,
     parse_milestones,
     parse_timestamp,
     slice_audio_by_milestones,
@@ -31,7 +33,7 @@ from .license import (
     validate_license_key,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "ASPECT_PRESETS",
@@ -47,6 +49,7 @@ __all__ = [
     "__version__",
     "build_audio_filtergraph",
     "build_audio_trim_cmd",
+    "build_beat_srt",
     "build_render_command",
     "build_video_filtergraph",
     "clear_license_key",
@@ -54,6 +57,7 @@ __all__ = [
     "compute_file_sha256",
     "compute_license_checksum",
     "format_license_key",
+    "format_srt_timestamp",
     "load_license_status",
     "parse_milestones",
     "parse_timestamp",

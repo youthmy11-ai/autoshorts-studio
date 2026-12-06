@@ -194,11 +194,17 @@ def clear_license_key(config_dir: Path | None = None) -> None:
         target.unlink()
 
 
+def _bundled_license_file(bundled_dir: Path | None = None) -> Path:
+    root = Path(bundled_dir) if bundled_dir is not None else Path(__file__).resolve().parents[1]
+    return root / "pro_license.txt"
+
+
 def load_license_status(
     config_dir: Path | None = None,
     explicit_key: str | None = None,
+    bundled_dir: Path | None = None,
 ) -> LicenseStatus:
-    """Resolve effective license status from explicit key, environment, or local config."""
+    """Resolve effective license status from explicit key, environment, user config, or bundled buyer file."""
     if explicit_key is not None and explicit_key.strip():
         return validate_license_key(explicit_key)
 
@@ -207,13 +213,24 @@ def load_license_status(
         return validate_license_key(env_key)
 
     target = _license_file(config_dir)
-    if not target.exists():
-        return _community_status("Community Edition active (no Pro key configured).")
+    if target.exists():
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return _community_status(f"Could not read saved license file: {exc}")
 
-    try:
-        data = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        return _community_status(f"Could not read saved license file: {exc}")
+        saved_key = data.get("license_key") if isinstance(data, dict) else None
+        return validate_license_key(saved_key)
 
-    saved_key = data.get("license_key") if isinstance(data, dict) else None
-    return validate_license_key(saved_key)
+    bundled = _bundled_license_file(bundled_dir)
+    if bundled.is_file():
+        try:
+            bundled_key = bundled.read_text(encoding="utf-8").strip()
+        except OSError:
+            bundled_key = ""
+        if bundled_key:
+            bundled_status = validate_license_key(bundled_key)
+            if bundled_status.is_pro:
+                return bundled_status
+
+    return _community_status("Community Edition active (no Pro key configured).")

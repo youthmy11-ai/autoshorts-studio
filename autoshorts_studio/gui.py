@@ -7,7 +7,8 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from .audio_beats import slice_audio_by_milestones
+from . import __version__
+from .audio_beats import build_beat_srt, slice_audio_by_milestones
 from .dedup import MediaHistoryStore
 from .ffmpeg_engine import (
     ASPECT_PRESETS,
@@ -42,8 +43,8 @@ def launch_gui() -> None:
     accent = "#38BDF8"
 
     app = tk.Tk()
-    app.title("AutoShorts Studio v1.0")
-    app.geometry("940x680")
+    app.title(f"AutoShorts Studio v{__version__}")
+    app.geometry("960x700")
     app.minsize(820, 600)
     app.configure(bg=bg_main)
 
@@ -97,6 +98,11 @@ def launch_gui() -> None:
     slice_fade_in_var = tk.StringVar(value="0.05")
     slice_fade_out_var = tk.StringVar(value="0.15")
 
+    srt_marks_var = tk.StringVar(value="0:03, 0:07, 0:12")
+    srt_mode_var = tk.StringVar(value="timestamps")
+    srt_total_var = tk.StringVar(value="15.0")
+    srt_output_var = tk.StringVar()
+
     license_entry_var = tk.StringVar()
     tier_banner_var = tk.StringVar()
     dedup_stats_var = tk.StringVar(value="History not scanned yet.")
@@ -114,9 +120,11 @@ def launch_gui() -> None:
 
     tab_video = ttk.Frame(notebook, padding=12)
     tab_beats = ttk.Frame(notebook, padding=12)
+    tab_captions = ttk.Frame(notebook, padding=12)
     tab_license = ttk.Frame(notebook, padding=12)
     notebook.add(tab_video, text="Video Studio")
     notebook.add(tab_beats, text="Beat Slicer")
+    notebook.add(tab_captions, text="Beat Captions (.srt)")
     notebook.add(tab_license, text="Dedup & License")
 
     def refresh_license_banner() -> LicenseStatus:
@@ -308,7 +316,125 @@ def launch_gui() -> None:
 
     ttk.Button(tab_beats, text="Slice Audio Segments", style="Primary.TButton", command=run_slicer).pack(anchor="w", pady=10)
 
-    # --- Tab 3: Dedup & License ---
+    # --- Tab 3: Beat Captions (.srt) ---
+    srt_row1 = ttk.Frame(tab_captions)
+    srt_row1.pack(fill="x", pady=4)
+    ttk.Label(srt_row1, text="Beat Milestones:", width=20).pack(side="left")
+    ttk.Entry(srt_row1, textvariable=srt_marks_var).pack(side="left", fill="x", expand=True, padx=(0, 8))
+    ttk.Combobox(
+        srt_row1,
+        textvariable=srt_mode_var,
+        state="readonly",
+        values=("timestamps", "durations"),
+        width=12,
+    ).pack(side="left", padx=(0, 8))
+    ttk.Label(srt_row1, text="Total (s):").pack(side="left")
+    ttk.Entry(srt_row1, textvariable=srt_total_var, width=7).pack(side="left", padx=(6, 0))
+
+    srt_out_row = ttk.Frame(tab_captions)
+    srt_out_row.pack(fill="x", pady=4)
+    ttk.Label(srt_out_row, text="Output .SRT File:", width=20).pack(side="left")
+    ttk.Entry(srt_out_row, textvariable=srt_output_var).pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+    def pick_srt_save() -> None:
+        chosen = filedialog.asksaveasfilename(
+            parent=app,
+            defaultextension=".srt",
+            filetypes=[("SubRip Subtitles", "*.srt"), ("All Files", "*.*")],
+        )
+        if chosen:
+            srt_output_var.set(chosen)
+
+    ttk.Button(srt_out_row, text="Save As...", command=pick_srt_save).pack(side="left")
+
+    ttk.Label(
+        tab_captions,
+        text="Caption Lines (one hook/scene per line, or pipe '|' separated):",
+        style="Muted.TLabel",
+    ).pack(anchor="w", pady=(8, 4))
+
+    captions_input = tk.Text(
+        tab_captions,
+        height=5,
+        bg="#1E293B",
+        fg="#F8FAFC",
+        insertbackground="#FFFFFF",
+        relief="flat",
+        font=("Segoe UI", 10),
+        padx=10,
+        pady=8,
+    )
+    captions_input.pack(fill="x")
+    captions_input.insert(
+        "1.0",
+        "Stop scrolling — watch this workflow!\nBeat-synced cuts in 1 click\nNo watermark, 100% offline\nTry AutoShorts Studio v1.1",
+    )
+
+    srt_preview = tk.Text(
+        tab_captions,
+        height=9,
+        bg="#020617",
+        fg="#38BDF8",
+        insertbackground="#FFFFFF",
+        relief="flat",
+        font=("Consolas", 9),
+        padx=10,
+        pady=8,
+    )
+
+    def compute_current_srt() -> str:
+        raw_text = captions_input.get("1.0", "end").strip()
+        if "|" in raw_text and "\n" not in raw_text:
+            lines = [part.strip() for part in raw_text.split("|") if part.strip()]
+        else:
+            lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+        total_str = srt_total_var.get().strip()
+        total_val = float(total_str) if total_str else None
+        return build_beat_srt(
+            milestones=srt_marks_var.get(),
+            captions=lines or None,
+            mode=srt_mode_var.get(),
+            total_duration=total_val,
+        )
+
+    def refresh_srt_preview() -> None:
+        try:
+            rendered = compute_current_srt()
+            srt_preview.configure(state="normal")
+            srt_preview.delete("1.0", "end")
+            srt_preview.insert("1.0", rendered)
+            srt_preview.configure(state="disabled")
+        except Exception as exc:
+            messagebox.showerror("Subtitle Preview Error", str(exc), parent=app)
+
+    def export_srt_file() -> None:
+        dest = srt_output_var.get().strip()
+        if not dest:
+            pick_srt_save()
+            dest = srt_output_var.get().strip()
+        if not dest:
+            return
+        try:
+            rendered = compute_current_srt()
+            out_path = Path(dest)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(rendered, encoding="utf-8")
+            refresh_srt_preview()
+            messagebox.showinfo("Subtitles Saved", f"Wrote beat-synced .srt to:\n{out_path}", parent=app)
+        except Exception as exc:
+            messagebox.showerror("Export Failed", str(exc), parent=app)
+
+    srt_btn_row = ttk.Frame(tab_captions)
+    srt_btn_row.pack(fill="x", pady=8)
+    ttk.Button(srt_btn_row, text="Preview .SRT", command=refresh_srt_preview).pack(side="left")
+    ttk.Button(srt_btn_row, text="Export .SRT File", style="Primary.TButton", command=export_srt_file).pack(
+        side="left", padx=8
+    )
+
+    srt_preview.pack(fill="both", expand=True)
+    srt_preview.configure(state="disabled")
+
+    # --- Tab 4: Dedup & License ---
     add_path_row(tab_license, "SQLite History DB:", db_var, dir_mode=False)
 
     def refresh_dedup_stats() -> None:

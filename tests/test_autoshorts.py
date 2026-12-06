@@ -244,8 +244,23 @@ class FiltergraphAndLicenseTests(unittest.TestCase):
             )
 
     def test_gui_import_has_no_side_effects(self) -> None:
+        import autoshorts_studio
+
         mod = importlib.import_module("autoshorts_studio.gui")
         self.assertTrue(callable(mod.launch_gui))
+        self.assertEqual(autoshorts_studio.__version__, "1.1.0")
+        self.assertTrue(callable(autoshorts_studio.build_beat_srt))
+
+        with tempfile.TemporaryDirectory(prefix="autoshorts_bundled_") as tmp:
+            root = Path(tmp)
+            empty_cfg = root / "cfg"
+            bundled_dir = root / "bundle"
+            bundled_dir.mkdir(parents=True)
+            pro_key = format_license_key("AS", "BUYER110")
+            (bundled_dir / "pro_license.txt").write_text(pro_key + "\n", encoding="utf-8")
+            resolved = load_license_status(config_dir=empty_cfg, bundled_dir=bundled_dir)
+            self.assertTrue(resolved.is_pro)
+            self.assertEqual(resolved.product_code, "AS")
 
 
 class RealFFmpegEndToEndTests(unittest.TestCase):
