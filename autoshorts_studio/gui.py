@@ -8,7 +8,7 @@ import webbrowser
 from pathlib import Path
 
 from . import __version__
-from .audio_beats import build_beat_srt, slice_audio_by_milestones
+from .audio_beats import build_beat_srt, build_beat_vertical_ass, slice_audio_by_milestones
 from .dedup import MediaHistoryStore
 from .ffmpeg_engine import (
     ASPECT_PRESETS,
@@ -424,12 +424,40 @@ def launch_gui() -> None:
         except Exception as exc:
             messagebox.showerror("Export Failed", str(exc), parent=app)
 
+    def export_ass_file() -> None:
+        chosen = filedialog.asksaveasfilename(
+            parent=app,
+            defaultextension=".ass",
+            filetypes=[("SubStation Alpha 9:16 Safe-Zone", "*.ass"), ("All Files", "*.*")],
+        )
+        if not chosen:
+            return
+        try:
+            raw_text = captions_input.get("1.0", "end").strip()
+            lines = [p.strip() for p in raw_text.split("|") if p.strip()] if ("|" in raw_text and "\n" not in raw_text) else [l.strip() for l in raw_text.splitlines() if l.strip()]
+            total_str = srt_total_var.get().strip()
+            total_val = float(total_str) if total_str else None
+            ass_res = build_beat_vertical_ass(
+                milestones=srt_marks_var.get(),
+                captions=lines or None,
+                mode=srt_mode_var.get(),
+                total_duration=total_val,
+            )
+            out_path = Path(chosen)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(str(ass_res["ass_text"]), encoding="utf-8")
+            warn_note = f"\nWarnings: {len(ass_res['safe_zone_warnings'])}" if ass_res["safe_zone_warnings"] else "\nSafe-Zone Check: 100% PASS"
+            messagebox.showinfo("9:16 .ASS Saved", f"Wrote 1080x1920 .ass (Max CPS: {ass_res['max_cps']}) to:\n{out_path}{warn_note}", parent=app)
+        except Exception as exc:
+            messagebox.showerror("Export Failed", str(exc), parent=app)
+
     srt_btn_row = ttk.Frame(tab_captions)
     srt_btn_row.pack(fill="x", pady=8)
     ttk.Button(srt_btn_row, text="Preview .SRT", command=refresh_srt_preview).pack(side="left")
     ttk.Button(srt_btn_row, text="Export .SRT File", style="Primary.TButton", command=export_srt_file).pack(
         side="left", padx=8
     )
+    ttk.Button(srt_btn_row, text="Export 9:16 .ASS", command=export_ass_file).pack(side="left")
 
     srt_preview.pack(fill="both", expand=True)
     srt_preview.configure(state="disabled")

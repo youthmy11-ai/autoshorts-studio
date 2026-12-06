@@ -355,3 +355,68 @@ def build_beat_srt(
         text = caption_list[seg.index] if seg.index < len(caption_list) and caption_list[seg.index] else f"Scene {seg.index + 1}"
         blocks.append(f"{seg.index + 1}\n{start_ts} --> {end_ts}\n{text}")
     return "\n\n".join(blocks) + "\n"
+
+
+def format_ass_timestamp(seconds: float) -> str:
+    """Format non-negative seconds as H:MM:SS.cc for SubStation Alpha (.ass) files."""
+    if not math.isfinite(seconds) or seconds < 0:
+        raise ValueError(f"ASS timestamp seconds must be finite and non-negative, got {seconds!r}")
+    total_cs = int(round(seconds * 100))
+    hours, rem_cs = divmod(total_cs, 360_000)
+    minutes, rem_cs = divmod(rem_cs, 6_000)
+    secs, cs = divmod(rem_cs, 100)
+    return f"{hours}:{minutes:02d}:{secs:02d}.{cs:02d}"
+
+
+def build_beat_vertical_ass(
+    milestones: str | Sequence[str | int | float],
+    captions: Sequence[str] | None = None,
+    mode: str = "timestamps",
+    total_duration: float | None = None,
+    margin_v: int = 340,
+) -> dict[str, object]:
+    """Generate a 1080x1920 9:16 Safe-Zone SubStation Alpha (.ass) track + CPS reading-speed audit."""
+    parsed = parse_milestones(milestones, mode=mode)
+    segments = compute_beat_segments(parsed, total_duration=total_duration)
+    if not segments:
+        raise ValueError("No valid segments computed from the provided milestones.")
+
+    caption_list = [str(c).strip() for c in captions] if captions else []
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 1080\n"
+        "PlayResY: 1920\n"
+        "WrapStyle: 0\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: SafeShorts,Arial,64,&H00FFFFFF,&H0000FFFF,&H001E1B0F,&H80000000,-1,0,0,0,100,100,0,0,1,5,2,2,90,90,{int(margin_v)},1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+
+    events: list[str] = []
+    warnings: list[str] = []
+    max_cps = 0.0
+    for seg in segments:
+        start_ass = format_ass_timestamp(seg.start_seconds)
+        end_ass = format_ass_timestamp(seg.end_seconds)
+        text = caption_list[seg.index] if seg.index < len(caption_list) and caption_list[seg.index] else f"Scene {seg.index + 1}"
+        cps = round(len(text) / max(0.2, seg.duration_seconds), 2)
+        if cps > max_cps:
+            max_cps = cps
+        if cps > 20.0:
+            warnings.append(f"Cue #{seg.index + 1} reading speed ({cps} CPS) exceeds 20 CPS mobile limit.")
+        if len(text) > 36:
+            warnings.append(f"Cue #{seg.index + 1} length ({len(text)} chars) may wrap >2 lines on 9:16 screens.")
+        clean_text = text.replace("\n", "\\N")
+        events.append(f"Dialogue: 0,{start_ass},{end_ass},SafeShorts,,0,0,0,,{clean_text}")
+
+    return {
+        "ass_text": header + "\n".join(events) + "\n",
+        "cue_count": len(segments),
+        "max_cps": max_cps,
+        "safe_zone_warnings": warnings,
+    }

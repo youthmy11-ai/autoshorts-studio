@@ -1,6 +1,6 @@
-# AutoShorts Studio
+# AutoShorts Studio v1.2.0
 
-**Batch deduplicated short-form video assembly & beat-milestone audio slicing toolkit for Windows, macOS, and Linux.**
+**Batch deduplicated short-form video assembly, beat-milestone audio slicing & 1080x1920 Safe-Zone `.ass`/`.srt` caption toolkit for Windows, macOS, and Linux.**
 
 AutoShorts Studio combines a content-addressed SQLite WAL media deduplication engine, a beat-milestone audio slicer, and a multi-aspect FFmpeg rendering pipeline (`9:16` Shorts/Reels/TikTok, `16:9` YouTube, and `1:1` Square) into one standalone CLI and dark-slate Tkinter desktop application.
 
@@ -9,7 +9,7 @@ AutoShorts Studio combines a content-addressed SQLite WAL media deduplication en
 ## Key Features
 
 - **SHA-256 Deduplication (`SQLite WAL`)**: Computes streaming SHA-256 digests of every video and image source, recording processed hashes and rendered outputs atomically so the same source clip is never reused across batches.
-- **Beat-Milestone Audio & Montage Sync**: Parses `MM:SS`, `HH:MM:SS`, seconds, or cumulative duration lists (e.g. `0:15, 0:30, 1:02`), aligns visual clips to beat windows, and slices audio cleanly with fade-in/fade-out envelopes.
+- **Beat-Milestone Audio & Safe-Zone Subtitle Sync (`v1.2.0`)**: Parses `MM:SS`, `HH:MM:SS`, seconds, or cumulative duration lists (e.g. `0:15, 0:30, 1:02`), aligns visual clips to beat windows, slices audio cleanly with fade-in/fade-out envelopes, and exports both SubRip (`.srt`) and **`1080x1920` 9:16 Safe-Zone SubStation Alpha (`.ass`)** tracks (`MarginV=340` above TikTok/Reels/Shorts UI buttons + CPS reading-speed audit).
 - **Multi-Aspect FFmpeg Pipeline**:
   - `9:16` (`1080x1920`) with blurred ambient pillarbox OR smart center-crop fill
   - `16:9` (`1920x1080`) YouTube widescreen
@@ -93,13 +93,18 @@ Check or activate a Pro license key:
 python -m autoshorts_studio.cli check-license --activate FS-PRO-AS-XXXXXXXX-XXXX
 ```
 
-Generate beat-synced `.srt` captions matched to audio milestones:
+Generate beat-synced `.srt` or `1080x1920` Safe-Zone `.ass` captions matched to audio milestones:
 
 ```bash
 python -m autoshorts_studio.cli subtitles-srt \
   --milestones "0:15, 0:30, 1:02" \
   --captions "Stop scrolling | 3 tools to automate Shorts | Try AutoShorts Studio" \
   --output ./out/captions.srt
+
+python -m autoshorts_studio.cli subtitles-ass \
+  --milestones "0:15, 0:30, 1:02" \
+  --captions "Stop scrolling | 3 tools to automate Shorts | Try AutoShorts Studio" \
+  --output ./out/captions_9x16.ass
 ```
 
 ---

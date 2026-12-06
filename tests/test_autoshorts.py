@@ -248,11 +248,31 @@ class FiltergraphAndLicenseTests(unittest.TestCase):
 
         mod = importlib.import_module("autoshorts_studio.gui")
         self.assertTrue(callable(mod.launch_gui))
-        self.assertEqual(autoshorts_studio.__version__, "1.1.0")
+        self.assertEqual(autoshorts_studio.__version__, "1.2.0")
         self.assertTrue(callable(autoshorts_studio.build_beat_srt))
+        self.assertTrue(callable(autoshorts_studio.build_beat_vertical_ass))
+
+    def test_vertical_ass_safezone_export_and_cps_check(self) -> None:
+        from autoshorts_studio import build_beat_vertical_ass, format_ass_timestamp
+
+        self.assertEqual(format_ass_timestamp(65.42), "0:01:05.42")
+        res = build_beat_vertical_ass(
+            "0:02, 0:05",
+            captions=["Short hook", "This caption is intentionally super fast to exceed twenty CPS easily!"],
+            total_duration=6.0,
+        )
+        self.assertIn("PlayResX: 1080", str(res["ass_text"]))
+        self.assertIn("PlayResY: 1920", str(res["ass_text"]))
+        self.assertIn(",340,1", str(res["ass_text"]))
+        self.assertEqual(res["cue_count"], 3)
+        self.assertGreaterEqual(len(res["safe_zone_warnings"]), 1)
 
         with tempfile.TemporaryDirectory(prefix="autoshorts_bundled_") as tmp:
             root = Path(tmp)
+            ass_out = root / "out.ass"
+            rc = cli_main(["subtitles-ass", "--milestones", "0:02, 0:05", "--captions", "Hook | Value", "--output", str(ass_out)])
+            self.assertEqual(rc, 0)
+            self.assertIn("PlayResX: 1080", ass_out.read_text(encoding="utf-8"))
             empty_cfg = root / "cfg"
             bundled_dir = root / "bundle"
             bundled_dir.mkdir(parents=True)

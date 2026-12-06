@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .audio_beats import (
     build_beat_srt,
+    build_beat_vertical_ass,
     compute_beat_segments,
     parse_milestones,
     slice_audio_by_milestones,
@@ -248,6 +249,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_srt.add_argument("--total-duration", type=float, help="Optional total track duration for trailing caption.")
     p_srt.set_defaults(func=_cmd_subtitles_srt)
 
+    p_ass = sub.add_parser(
+        "subtitles-ass",
+        help="Generate a 1080x1920 9:16 Safe-Zone SubStation Alpha (.ass) caption track + CPS audit.",
+    )
+    p_ass.add_argument("--milestones", required=True, help="Comma-separated timestamps or durations.")
+    p_ass.add_argument("--output", required=True, help="Output .ass file path.")
+    p_ass.add_argument(
+        "--captions",
+        help="Optional pipe-separated ('|') caption lines matched sequentially to beat scenes.",
+    )
+    p_ass.add_argument(
+        "--mode",
+        default="timestamps",
+        choices=("timestamps", "durations"),
+        help="Milestone interpretation mode.",
+    )
+    p_ass.add_argument("--total-duration", type=float, help="Optional total track duration for trailing caption.")
+    p_ass.add_argument("--margin-v", type=int, default=340, help="Vertical bottom safe-zone margin in px (default: 340).")
+    p_ass.set_defaults(func=_cmd_subtitles_ass)
+
     return parser
 
 
@@ -263,6 +284,24 @@ def _cmd_subtitles_srt(args: argparse.Namespace) -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(srt_content, encoding="utf-8")
     print(f"Wrote beat-synced subtitles: {out_path}")
+    return 0
+
+
+def _cmd_subtitles_ass(args: argparse.Namespace) -> int:
+    captions = [c.strip() for c in args.captions.split("|")] if args.captions else None
+    report = build_beat_vertical_ass(
+        milestones=args.milestones,
+        captions=captions,
+        mode=args.mode,
+        total_duration=args.total_duration,
+        margin_v=args.margin_v,
+    )
+    out_path = Path(args.output).expanduser()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(str(report["ass_text"]), encoding="utf-8")
+    print(f"Wrote 9:16 Safe-Zone .ass subtitles ({report['cue_count']} cues, max {report['max_cps']} CPS): {out_path}")
+    for warn in report["safe_zone_warnings"]:
+        print(f"  [Safe-Zone Warning] {warn}")
     return 0
 
 
